@@ -11,7 +11,7 @@ Our fork's addition. Plan, evidence and phases: [docs/ev-routing/PLAN.md](../../
 | `evroute.conf.example` | Config: `identify=1 status=0` for the phase 2a go/no-go test. |
 | `evroute_charging.json`, `evroute_consumption.json` | **Placeholder** e-tron 55 contracts (model IDs 12582922/12582921). The charging curve is a rough public-knowledge shape, and consumption is the E-GMP reference values scaled by about 1.25. Unvalidated; phase 5 calibrates them. |
 
-The `dio_manager` wrapper preloads `evroute.so` last, after `altscreen.so` and `dio_cluster.so`, and only when `evroute.so` and `evroute.conf` are both installed. Installer support (`ev_routing=1` in `settings.txt`, backups, test gate) is issue #9.
+The `dio_manager` wrapper preloads `evroute.so` last, after `altscreen.so` and `dio_cluster.so`, and only when `evroute.so` and `evroute.conf` are both installed. For testing, `modkit/Mods/EvRoute` is a separate ModKit mod that copies `evroute.so`, `evroute.conf` and the contracts into `/mnt/app/eso/bin/apps/cluster/` (`uninstall.txt` in `Mods/EvRoute/` removes exactly those files). Put it on the card together with our fork's `ClusterIntegration`: its installer refreshes the wrapper safely when `dio_manager.real` already exists. Full installer support (`ev_routing=1`) is issue #9.
 
 **Reading the result after a drive.** Re-insert the card. `Logs/evroute.log` shows:
 - `IDENTIFY: N -> M bytes`: the rewrite happened.
