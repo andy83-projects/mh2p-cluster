@@ -45,6 +45,16 @@ if [ "$DIO_PRELOAD" = /mnt/app/eso/bin/apps/cluster/altscreen.so ] &&
     DIO_PHONE="/mnt/app/eso/bin/apps/cluster/carplay_phone.so"
 fi
 
+# evroute.so (our fork, Apple Maps EV routing over iAP2, docs/ev-routing/PLAN.md): loaded
+# LAST, so dio_cluster.so's Identify rewrite runs first and evroute adds the EV components to
+# its result. Only with its config (written by the installer for ev_routing=1).
+DIO_EV=""
+if [ "$DIO_PRELOAD" = /mnt/app/eso/bin/apps/cluster/altscreen.so ] &&
+   [ -f /mnt/app/eso/bin/apps/cluster/evroute.so ] &&
+   [ -f /mnt/app/eso/bin/apps/cluster/evroute.conf ]; then
+    DIO_EV="/mnt/app/eso/bin/apps/cluster/evroute.so"
+fi
+
 echo -e "\ndio_date: $(date)"  >> $DIO_PRELOAD_LOG
 
 if [ -f $DIO_PRELOAD ]; then
@@ -57,6 +67,10 @@ if [ -f $DIO_PRELOAD ]; then
     if [ -n "$DIO_TURNS" ]; then
         export LD_PRELOAD=$LD_PRELOAD:$DIO_TURNS
         echo "dio_preload: $DIO_TURNS as well (carplay_turns)" >> $DIO_PRELOAD_LOG
+    fi
+    if [ -n "$DIO_EV" ]; then
+        export LD_PRELOAD=$LD_PRELOAD:$DIO_EV
+        echo "dio_preload: $DIO_EV as well (ev_routing)" >> $DIO_PRELOAD_LOG
     fi
 else
     echo "error preload: $DIO_PRELOAD not found" >> $DIO_PRELOAD_LOG
