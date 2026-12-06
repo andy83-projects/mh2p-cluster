@@ -78,6 +78,19 @@ On Hyundai the stock library also gets `iap2.init_info.use_vehicle_status=1`, wh
 
 **Firmware image.** The P2873 image is in OneDrive (`Downloads/MH2p_US_AUG35_P2873`), but `app.img` (2 GB) is online-only and timed out. Set it to "Always keep on this device" to extract libiap2 / `dio_manager.real` offline. `dio_manager.real` is also in the card backup (`Backup/dio_manager.real`), but the iAP2 code lives in its shared libraries.
 
+## Findings 2026-12-06: stock P2873 firmware, read offline
+
+Source: the official `MH2p_US_AUG35_P2873` update, `MMX2P.app…/20/app.img` (the QNX6 image of `/mnt/app`). All 4,096 SHA-1 chunks match `installer.txt`. It was read with our read-only `tools/qnx6.py` (parent repo). The extracted `dio_manager` has sha256 `7d13eca9…a75cc6769b8e…` and is **byte-identical to `Backup/dio_manager.real` taken from our car**. Extracted files are in `mh2p_backups/firmware_p2873_extract/` (gitignored; stock Audi files never go in a repo).
+
+- **The iAP2 stack** is `/eso/lib/libesoiap2.so` (exports every hooked `iap2::` symbol: `ModuleIdent::identificationInformation` @0x38fec, `ModuleIdent::process` @0x38cc0, `ControlSession::deployMessage` @0x34084, `Link::sendToSession` @0x27904). The identification is assembled by `dio::CIAP2AccessoryIdentification` in `dio_manager` (the Cinemo-based `CIAP2ServiceCinemo`).
+- **Stock Audi declares no VehicleInformation, VehicleStatus or RouteGuidanceDisplay component.** The only identification parameter classes are `CMessageParameterIdentificationInformation(Update)`, the components it logs are BT/USB/WiFi transport only, and there's no `vehicle` message namespace (namespaces: communications, medialibraryaccess, nowplaying, hid, power, oobbtpairing, identification, wifi, location, eap, applaunch). Unlike Hyundai, there's **no built-in switch to turn on**. We add the components at the message level, the way `dio_cluster.so` already adds 0x1E. Incoming 0xA100/0xA102 have no module, so we catch them in the `sendToSession` hook (as `dio_cluster.so` does for 0x52xx), and send 0xA101 through `deployMessage`.
+- **`dio_manager` already subscribes to the car's DSI vehicle services** `DSICarVehicleStates` and `DSIGeneralVehicleStates` (dsi_spy proxies). That's a possible native data path, but the Java side is better documented.
+- **EV data on the HMI (Java, `lsd.jar`)**, for phase 4:
+  - `de.esolutions.fw.comm.dsi.careco` **RangeData**: `SOCValues`, `ResidualEnergy`, `EnergyRanges`, `CurrentRanges` / `CurrentRangesRRWB`, `RangeValue`, `CalculatedRangeData`, **`SpeedRelatedConsumptionValues`**, **`GradeConsumptions`**, `AdditionalConsumersConsumptionValues`, `ConsumptionValue`, `Configuration`; plus `BCmECurrentRange`, `BCmEConsumerListRange*`, `BCmERangeGainTotal`
+  - `de.esolutions.fw.comm.dsi.carhybrid.DSICarHybrid` (+ `de.audi.app.car.bl.core.dsi.util.hybrid.BatteryControlConverter`, `…eco.RangeDataConverter`)
+  - The car's own speed-band and grade consumption figures could seed the **consumption contract** (`vehicle_consumption_values_wh_per_m` ×10, altitude gain/loss) from Audi's model instead of guesses, and the auxiliary consumers could feed `vehicle_auxiliary_power_w`.
+  - Next: `javap` these classes, then find the listener and attribute IDs the cockpit range display subscribes to.
+
 ## Phases
 
 0. **Prerequisites.** Get the CarPlay cockpit mod (beta 5) running on our e-tron, with SSH working.
