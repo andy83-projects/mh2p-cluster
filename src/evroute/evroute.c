@@ -116,7 +116,10 @@ static void load_conf(void) {
     if (g_interval_s < 5) g_interval_s = 5;
     g_veh.name = g_name;
     g_st.min_wh = 0;
-    g_st.current_wh = (uint32_t)((uint64_t)g_st.max_wh * g_st.soc_e3 / 100000u);
+    /* 32-bit only: no 64-bit division helper (__aeabi_uldivmod) needed at runtime */
+    if (g_st.max_wh > 400000u) g_st.max_wh = 400000u;
+    if (g_st.soc_e3 > 100000u) g_st.soc_e3 = 100000u;
+    g_st.current_wh = (g_st.max_wh / 100u) * g_st.soc_e3 / 1000u;
     if (g_status && (!read_file(charging_path, g_charging, sizeof g_charging) ||
                      !read_file(consumption_path, g_consumption, sizeof g_consumption))) {
         elog("status: contract files missing or too big (%s, %s), status OFF", charging_path, consumption_path);
@@ -168,7 +171,7 @@ int _ZN4iap219CIAP2ControlSession13deployMessageERKNS_30CIAP2ControlSessionMessa
         }
     }
 
-    if (g_status && g_subscribed && time(NULL) - g_last_sent >= g_interval_s) send_status(self);
+    if (g_status && g_subscribed && (long)(time(NULL) - g_last_sent) >= (long)g_interval_s) send_status(self);
     return real_deploy(self, msgView);
 }
 
