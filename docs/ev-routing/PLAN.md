@@ -1,6 +1,6 @@
 # Apple Maps EV routing over CarPlay (iAP2) for the Audi e-tron (MH2p)
 
-Status: **plan / research**, nothing built yet. Branch `ev-routing` in our fork.
+Status (2026-12-07): **built and running on our e-tron.** iOS accepts the EV identification and `0xA101` status goes out every 10 s; live SOC/range from `EvDataFeed` is being verified, charging-curve calibration still needs a logged DC fast charge (#8). The sections below are the original plan and research, kept as the record.
 
 ## Goal
 
