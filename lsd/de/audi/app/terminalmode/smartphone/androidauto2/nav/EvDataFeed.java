@@ -7,7 +7,8 @@
  *
  *  - /tmp/evdata                      key=value snapshot, rewritten atomically on every change
  *  - /mnt/ota/modkit/Logs/evdata.log  every callback with all fields (first 20 per callback, then
- *                                     every 50th), for working out the unit codes on the car
+ *                                     every 50th), for working out the unit codes on the car;
+ *                                     rotates to evdata.log.1 at 400 KB
  *
  * Listener: a java.lang.reflect.Proxy over DSICarEcoListener / DSICarHybridListener, so only the
  * callbacks used here need code and every other one is a no-op. Attribute ids are the constants
@@ -290,7 +291,13 @@ public final class EvDataFeed implements InvocationHandler, ServiceTrackerCustom
     private static synchronized void log(String s) {
         try {
             File f = new File(LOG);
-            if (f.length() > LOG_MAX) return;
+            if (f.length() > LOG_MAX) {
+                /* rotate: keep the newest data, at most 2 x LOG_MAX on disk */
+                File old = new File(LOG + ".1");
+                old.delete();
+                f.renameTo(old);
+                f = new File(LOG);
+            }
             FileWriter w = new FileWriter(f, true);
             w.write((System.currentTimeMillis() / 1000L) + " " + s + "\n");
             w.close();
