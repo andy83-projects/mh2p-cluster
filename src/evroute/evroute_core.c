@@ -241,13 +241,15 @@ int ev_live_parse(const char *text, ev_live_t *lv) {
         kv_is(text, "range_total.state", 1) && d >= 0 && d < 2000) {
         lv->range_km = d; lv->has_range = 1;
     }
-    if (kv_is(text, "speed_cons_unit", 15)) {
+    /* speed_cons_unit is not a unit: it was 15 on 2026-12-06 and 4 on 2026-12-07 with values on the
+     * same scale (probably the drive/efficiency mode). Accept by plausible range instead. */
+    {
         int ok = 1;
         for (int i = 0; i < 10 && ok; i++) {
             char kval[32], kst[32];
             snprintf(kval, sizeof kval, "speed_cons_%d.value", i + 1);
             snprintf(kst, sizeof kst, "speed_cons_%d.state", i + 1);
-            if (!kv_num(text, kval, &d) || !kv_num(text, kst, &s) || s != 1 || d <= 0 || d > 20) ok = 0;
+            if (!kv_num(text, kval, &d) || !kv_num(text, kst, &s) || s != 1 || d < 0.5 || d > 20) ok = 0;
             else lv->cons_wh_per_m[i] = d / 10.0;
         }
         lv->has_cons = ok;
