@@ -1,5 +1,7 @@
 /* evroute_core: see evroute_core.h. GPL-3.0-or-later. C99, no libc beyond memcpy/strlen. */
 #include "evroute_core.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 uint16_t ev_rd16(const uint8_t *p) { return (uint16_t)((p[0] << 8) | p[1]); }
@@ -194,4 +196,144 @@ size_t ev_build_status(uint8_t *out, size_t out_cap, const ev_status_t *st) {
     if (w.bad || w.n > 0xFFFF) return 0;
     ev_wr16(out + 2, (uint16_t)w.n);
     return w.n;
+}
+
+/* ---------------- live car data ---------------- */
+
+/* value of "key=" at the start of a line, or NULL */
+static const char *kv(const char *text, const char *key) {
+    size_t k = strlen(key);
+    const char *p = text;
+    while (p && *p) {
+        if (strncmp(p, key, k) == 0 && p[k] == '=') return p + k + 1;
+        p = strchr(p, '\n');
+        if (p) p++;
+    }
+    return 0;
+}
+static int kv_num(const char *text, const char *key, double *out) {
+    const char *v = kv(text, key);
+    char *end;
+    if (!v) return 0;
+    double d = strtod(v, &end);
+    if (end == v) return 0;
+    *out = d;
+    return 1;
+}
+static int kv_is(const char *text, const char *key, double want) {
+    double d;
+    return kv_num(text, key, &d) && d == want;
+}
+
+int ev_live_parse(const char *text, ev_live_t *lv) {
+    if (!text || !lv) return 0;
+    memset(lv, 0, sizeof *lv);
+    if (!kv_is(text, "end", 1)) return 0;
+    double d, s;
+    if (kv_num(text, "charge.currentChargeLevel", &d) && d >= 0 && d <= 100) {
+        lv->soc_pct = d; lv->has_soc = 1;
+    }
+    if (kv_num(text, "residual_energy.value", &d) && kv_is(text, "residual_energy.unit", 1) &&
+        kv_is(text, "residual_energy.state", 1) && d > 0 && d < 200) {
+        lv->energy_kwh = d; lv->has_energy = 1;
+    }
+    if (kv_num(text, "range_total.currentRangeValue", &d) && kv_is(text, "range_total.currentRangeUnit", 1) &&
+        kv_is(text, "range_total.state", 1) && d >= 0 && d < 2000) {
+        lv->range_km = d; lv->has_range = 1;
+    }
+    if (kv_is(text, "speed_cons_unit", 15)) {
+        int ok = 1;
+        for (int i = 0; i < 10 && ok; i++) {
+            char kval[32], kst[32];
+            snprintf(kval, sizeof kval, "speed_cons_%d.value", i + 1);
+            snprintf(kst, sizeof kst, "speed_cons_%d.state", i + 1);
+            if (!kv_num(text, kval, &d) || !kv_num(text, kst, &s) || s != 1 || d <= 0 || d > 20) ok = 0;
+            else lv->cons_wh_per_m[i] = d / 10.0;
+        }
+        lv->has_cons = ok;
+    }
+    if (kv_num(text, "grade_rise.value", &d) && kv_is(text, "grade_rise.state", 1) && d > 0 && d < 500 &&
+        kv_num(text, "grade_fall.value", &s) && kv_is(text, "grade_fall.state", 1) && s > 0 && s < 500) {
+        lv->rise_wh_per_m = d / 10.0; lv->fall_wh_per_m = s / 10.0; lv->has_grade = 1;
+    }
+    return 1;
+}
+
+int ev_live_apply(const ev_live_t *lv, ev_status_t *st) {
+    int applied = 0;
+    if (!lv || !st) return 0;
+    if (lv->has_soc && lv->has_energy && lv->soc_pct >= 5) {
+        uint32_t cur = (uint32_t)(lv->energy_kwh * 1000.0 + 0.5);
+        uint32_t max = (uint32_t)(lv->energy_kwh * 100000.0 / lv->soc_pct + 0.5);
+        if (max >= cur && max < 200000) {
+            st->min_wh = 0; st->current_wh = cur; st->max_wh = max;
+            st->soc_e3 = (uint32_t)(lv->soc_pct * 1000.0 + 0.5);
+            applied |= 1;
+        }
+    }
+    if (lv->has_range) {
+        st->range_km = (uint16_t)(lv->range_km + 0.5);
+        if (lv->has_soc && lv->soc_pct >= 5) {
+            double full = lv->range_km * 100.0 / lv->soc_pct;
+            if (full < 2000) st->full_range_km = (uint16_t)(full + 0.5);
+        }
+        st->low_range_warning = lv->range_km < 40 ? 1 : 0;
+        applied |= 2;
+    }
+    return applied;
+}
+
+size_t ev_consumption_json(char *out, size_t cap, const ev_live_t *lv, double aux_w) {
+    if (!out || !lv || !lv->has_cons || !lv->has_grade) return 0;
+    size_t n = 0;
+    int r = snprintf(out, cap, "{\"model_id\":12582921,\"vehicle_parameters\":{\"vehicle_auxiliary_power_w\":%.1f,"
+                     "\"vehicle_consumption_values_wh_per_m\":[", aux_w);
+    if (r < 0 || (size_t)r >= cap) return 0;
+    n = (size_t)r;
+    for (int i = 0; i < 10; i++) {
+        r = snprintf(out + n, cap - n, "%s%.4f", i ? "," : "", lv->cons_wh_per_m[i]);
+        if (r < 0 || (size_t)r >= cap - n) return 0;
+        n += (size_t)r;
+    }
+    r = snprintf(out + n, cap - n, "],\"vehicle_altitude_gain_consumption_wh_per_m\":%.2f,"
+                 "\"vehicle_altitude_loss_consumption_wh_per_m\":%.2f}}", lv->rise_wh_per_m, lv->fall_wh_per_m);
+    if (r < 0 || (size_t)r >= cap - n) return 0;
+    return n + (size_t)r;
+}
+
+/* energy_w_per_h shape from the E-GMP reference (77.4 kWh), normalised to 1.0 at the end */
+static const double EWPH_SHAPE[21] = {
+    0, 0.04737, 0.09539, 0.14666, 0.19598, 0.24270, 0.29332, 0.34199, 0.39131, 0.44192, 0.49124,
+    0.53991, 0.58923, 0.64114, 0.68851, 0.74173, 0.79104, 0.84296, 0.89228, 0.94419, 1.0 };
+
+size_t ev_charging_json(char *out, size_t cap, uint32_t max_wh, const uint32_t charge_w[11]) {
+    if (!out || !charge_w || max_wh < 10000 || max_wh > 200000) return 0;
+    size_t n = 0;
+    int r = snprintf(out, cap, "{\"model_id\":12582922,\"vehicle_parameters\":{\"vehicle_energy_axis_wh\":[");
+    if (r < 0 || (size_t)r >= cap) return 0;
+    n = (size_t)r;
+    for (int i = 0; i <= 10; i++) {
+        r = snprintf(out + n, cap - n, "%s%lu", i ? "," : "", (unsigned long)(max_wh / 10u * (uint32_t)i));
+        if (r < 0 || (size_t)r >= cap - n) return 0;
+        n += (size_t)r;
+    }
+    r = snprintf(out + n, cap - n, "],\"vehicle_charge_axis_w\":[");
+    if (r < 0 || (size_t)r >= cap - n) return 0;
+    n += (size_t)r;
+    for (int i = 0; i <= 10; i++) {
+        r = snprintf(out + n, cap - n, "%s%lu", i ? "," : "", (unsigned long)charge_w[i]);
+        if (r < 0 || (size_t)r >= cap - n) return 0;
+        n += (size_t)r;
+    }
+    r = snprintf(out + n, cap - n, "],\"energy_w_per_h\":[");
+    if (r < 0 || (size_t)r >= cap - n) return 0;
+    n += (size_t)r;
+    for (int i = 0; i < 21; i++) {
+        r = snprintf(out + n, cap - n, "%s%.0f", i ? "," : "", EWPH_SHAPE[i] * (double)max_wh);
+        if (r < 0 || (size_t)r >= cap - n) return 0;
+        n += (size_t)r;
+    }
+    r = snprintf(out + n, cap - n, "],\"efficiency_factor\":0.95}}");
+    if (r < 0 || (size_t)r >= cap - n) return 0;
+    return n + (size_t)r;
 }
