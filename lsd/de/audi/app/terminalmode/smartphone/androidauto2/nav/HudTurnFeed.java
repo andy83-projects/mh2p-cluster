@@ -1448,7 +1448,16 @@ public final class HudTurnFeed implements InvocationHandler, Runnable {
         if (mark == null) {
             mark = ownDecimal;
         }
-        return mark != null ? mark : ",";
+        if (mark != null) {
+            return mark;
+        }
+        /* Our fork (issue #17): with the mark unknown, imperial units mean an English/US HMI, where a
+         * comma read "1,2 mi" on the e-tron (P2873 US, 2026-12-06). BAP units: 2 yd, 3 ft, 4/7 mi, 5 quarter mi. */
+        return imperialUnit(distUnit) || destUnit == 4 ? "." : ",";
+    }
+
+    private static boolean imperialUnit(int unit) {
+        return unit == 2 || unit == 3 || unit == 4 || unit == 5 || unit == 7;
     }
 
     /*
