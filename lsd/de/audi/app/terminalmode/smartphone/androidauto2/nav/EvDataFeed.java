@@ -146,7 +146,11 @@ public final class EvDataFeed implements InvocationHandler, ServiceTrackerCustom
         Integer c = (Integer) counts.get(name);
         int n = c == null ? 1 : c.intValue() + 1;
         counts.put(name, new Integer(n));
-        if (n <= 20 || n % 50 == 0) {
+        /* charge state and the consumers (thermal management) are always logged: they show battery
+         * conditioning (batteryClimateState, tmeComponents) and the DC charging curve (#8, #21) */
+        boolean always = "updateBatteryControlChargeState".equals(name)
+                || "updateRDConsumptionConsumersCurrentMode".equals(name);
+        if (n <= 20 || n % 50 == 0 || always) {
             log("#" + n + " " + name + " " + describe(args));
         }
         boolean changed = extract(name, args);
