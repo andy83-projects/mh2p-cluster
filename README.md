@@ -1,5 +1,33 @@
 # CarPlay and Android Auto map in the Audi virtual cockpit (MH2p)
 
+> **This is andy83-projects' fork of [CrEaK/mh2p-cluster](https://github.com/CrEaK/mh2p-cluster).** Everything below the line is CrEaK's README (beta 5). Our additions are on the branch [`ev-routing`](https://github.com/andy83-projects/mh2p-cluster/tree/ev-routing), and the work is tracked in this fork's [issues](https://github.com/andy83-projects/mh2p-cluster/issues). This is not a release. For the supported mod, use [CrEaK's releases](https://github.com/CrEaK/mh2p-cluster/releases).
+
+## What this fork adds
+
+**Our car:** 2019 Audi e-tron (US), 12.3" Virtual Cockpit with head-up display, MMI software `MH2p_US_AUG35_P2873`.
+
+**Apple Maps EV routing over CarPlay.** The goal is for Apple Maps to treat the e-tron as an EV: arrival battery % and charging stops, from the car's own battery data. Audi doesn't offer this on MH2p. The design follows [samrum/egmp-carplay-ev-routing](https://github.com/samrum/egmp-carplay-ev-routing). The full plan and the evidence behind it are in [`docs/ev-routing/PLAN.md`](docs/ev-routing/PLAN.md).
+
+- **`src/evroute/` → `evroute.so`**, preloaded into `dio_manager`. It adds the iAP2 components VehicleInformation (electric, CCS 150 kW / AC 11 kW) and VehicleStatus to CarPlay's identification. It answers the iPhone's `0xA100` with `0xA101` VehicleStatusUpdate every 10 s and builds Apple's charging and consumption contracts. The core is host-tested and built with the QNX toolchain (32-bit math only).
+- **`EvDataFeed` (HMI Java)** reads the car's range model from DSICarEco / DSICarHybrid (SOC, battery energy, range, the speed-related consumption values, grade rise/fall, charge state and consumers) into `/tmp/evdata`, where `evroute.so` picks it up. The vehicle bus is never touched directly.
+- **`modkit/Mods/EvRoute`** is a separate ModKit mod that installs `evroute.so` and its config. Its `uninstall.txt` removes exactly those files.
+- **Logs rotate instead of stopping:** `evroute-runtime.log` (300 KB) and `evdata.log` (400 KB) roll over to `.1`.
+
+**Head-up display fixes for US units:** a `.` decimal mark for imperial distances ("1.2 mi", not "1,2 mi"), and feet in place of yards.
+
+### Status (December 2026, on our e-tron)
+
+| Area | Status |
+|---|---|
+| CrEaK beta 5 CarPlay map in the cockpit, directions on the HUD | ✅ Working (Apple Maps, wireless) |
+| e-tron identified as an EV over iAP2 | ✅ iOS accepts it every session. Apple Maps offers EV and charging-network setup |
+| Battery status (`0xA101`) to the iPhone | ✅ Sent every 10 s |
+| Live SOC / energy / range and the car's own consumption model | 🟡 Built and installed, being verified on the road |
+| HUD decimal mark and feet | 🟡 Deployed, being checked on the road |
+| Charging curve and auxiliary-power calibration | ⏳ Needs a logged DC fast charge |
+
+---
+
 Puts the phone's own navigation map into the Audi virtual cockpit, in place of the Audi map: Google Maps, Apple Maps or Waze through CarPlay, and Google Maps through Android Auto. It is the map the phone lays out for a car's instrument cluster, with turn card, distances and arrival time, and not a copy of the MMI screen. Installed from one SD card, removed the same way.
 
 ![Apple Maps through CarPlay in the cockpit of an A6 C8, the next turn in Audi's box on the right](docs/img/cockpit-a6c8-carplay.jpg)
@@ -73,6 +101,7 @@ What people have reported so far. A tick means the map shows in the cockpit and 
 | S6 C8, head-up display | `MH2p_ER_AUG35_P2873` | ✓ wireless, with the turn box and the head-up display arrow; beta 6: turn animation on the head-up display, CarPlay calls, call list and favourites in the cockpit | not reported | tester-02 |
 | e-tron 55, 2020 (UK, right-hand drive) | `MH2p_ER_AUG35_P2711` | ✓ wireless | ✓ | ap-hyperbole |
 | e-tron 2019 | `MH2p_AS_AUG35_P2711` | ✓ | not reported | holyglory0215 |
+| e-tron 2019 (US), head-up display | `MH2p_US_AUG35_P2873` | ✓ wireless (Apple Maps), with directions on the head-up display | not reported | andy83-projects (this fork) |
 | e-tron 2020 | not stated | ✓ wireless, cards sit a little towards the middle ([#8](https://github.com/CrEaK/mh2p-cluster/issues/8)) | not reported | CrociStrike030 |
 | Q8 2019 | not stated | ✓ | not reported | Eazyeric911 |
 | Q8 2019, head-up display | P2711 | ✓ wireless; beta 6: turn animation on the head-up display, CarPlay calls in the cockpit | not reported | Alex1907 |
