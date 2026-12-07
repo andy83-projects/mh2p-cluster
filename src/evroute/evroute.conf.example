@@ -1,0 +1,16 @@
+# evroute.conf -> /mnt/app/eso/bin/apps/cluster/evroute.conf (installed for ev_routing=1)
+# Phase 2a (go/no-go): identify=1 status=0. Phase 2b/3: status=1 with the contract files.
+identify=1
+status=0
+interval_s=10
+name=Audi e-tron
+# e-tron 55: CCS DC peak ~150 kW; AC 11 kW onboard charger (19.2 kW was optional in the US)
+dc_max_w=150000
+ac_max_w=11000
+# static test values for phase 2b/3 (phase 4 replaces them with live CarEco data)
+max_wh=86500
+soc_e3=80000
+range_km=300
+full_range_km=380
+charging_json=/mnt/app/eso/bin/apps/cluster/evroute_charging.json
+consumption_json=/mnt/app/eso/bin/apps/cluster/evroute_consumption.json
