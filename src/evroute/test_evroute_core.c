@@ -191,9 +191,12 @@ static void test_live(void) {
     char bad[2048];
     snprintf(bad, sizeof bad, "%s", SAMPLE);
     char *u = strstr(bad, "residual_energy.unit=1"); u[21] = '2';
-    u = strstr(bad, "speed_cons_unit=15"); u[17] = '6';
+    u = strstr(bad, "speed_cons_3.value=1.7210001"); memcpy(u + 19, "99", 2);   /* 99.21: implausible */
     CHECK(ev_live_parse(bad, &lv) == 1 && !lv.has_energy && !lv.has_cons && lv.has_soc);
     CHECK(ev_live_apply(&lv, &st) == 2);   /* range only */
+    snprintf(bad, sizeof bad, "%s", SAMPLE);
+    u = strstr(bad, "speed_cons_unit=15"); memcpy(u + 16, "4\n", 2);   /* "mode" 4, as on 2026-12-07 */
+    CHECK(ev_live_parse(bad, &lv) == 1 && lv.has_cons);
     snprintf(bad, sizeof bad, "%s", SAMPLE);
     *strstr(bad, "end=1") = 'x';
     CHECK(ev_live_parse(bad, &lv) == 0);
