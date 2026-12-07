@@ -1,0 +1,3 @@
+# Our e-tron (US, P2873): turn distances below 0.1 mi in feet, not yards (the US country entry in
+# cluster_config.json says yards; this top-level setting wins over "auto"). See docs/options.md.
+imperialSmallUnit="feet"

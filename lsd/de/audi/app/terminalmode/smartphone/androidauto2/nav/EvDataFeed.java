@@ -5,7 +5,7 @@
  * (charge) and publishes it for evroute.so (the iAP2 hook in dio_manager), which sends it to the
  * iPhone as VehicleStatusUpdate (0xA101) for Apple Maps EV routing.
  *
- *  - /tmp/evdata                      key=value snapshot, rewritten atomically on every change
+ *  - /tmp/evdata                      key=value snapshot ending in end=1, rewritten on every change
  *  - /mnt/ota/modkit/Logs/evdata.log  every callback with all fields (first 20 per callback, then
  *                                     every 50th), for working out the unit codes on the car;
  *                                     rotates to evdata.log.1 at 400 KB
@@ -224,23 +224,20 @@ public final class EvDataFeed implements InvocationHandler, ServiceTrackerCustom
         }
     }
 
-    /* key=value lines, then rename into place so evroute never reads half a file */
+    /* key=value lines plus a final end=1, in one write. /tmp is /dev/shmem on this unit and rename
+     * there failed silently (2026-12-06), so the file is overwritten in place; evroute only uses a
+     * snapshot that ends with end=1. */
     private static void write() {
         try {
-            File tmp = new File(OUT + ".tmp");
-            FileOutputStream os = new FileOutputStream(tmp);
             StringBuffer sb = new StringBuffer(1024);
             for (Iterator it = values.entrySet().iterator(); it.hasNext();) {
                 Map.Entry e = (Map.Entry) it.next();
                 sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
             }
+            sb.append("end=1\n");
+            FileOutputStream os = new FileOutputStream(OUT, false);
             os.write(sb.toString().getBytes());
             os.close();
-            File out = new File(OUT);
-            if (!tmp.renameTo(out)) {
-                out.delete();
-                tmp.renameTo(out);
-            }
         } catch (Throwable t) {
             log("write " + OUT + " failed: " + t);
         }
