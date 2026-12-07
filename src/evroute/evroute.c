@@ -29,7 +29,7 @@
 #define CONF_PATH   "/mnt/app/eso/bin/apps/cluster/evroute.conf"
 #define LOG_PATH    "/mnt/ota/modkit/Logs/evroute-runtime.log"  /* not evroute.log: the card is FAT (case-insensitive) and the ModKit writes Logs/EvRoute.log for the mod install */
 #define LOG_LIMIT   600        /* lines per dio_manager start */
-#define LOG_MAX_BYTES 300000L  /* whole file: the ModKit never clears its Logs folder (#19) */
+#define LOG_MAX_BYTES 300000L  /* then rotate to .1: the ModKit never clears its Logs folder (#19) */
 #define JSON_MAX    4096
 
 #define SYM_DEPLOY   "_ZN4iap219CIAP2ControlSession13deployMessageERKNS_30CIAP2ControlSessionMessageViewE"
@@ -61,10 +61,12 @@ static void elog(const char *fmt, ...) {
     if (g_logged >= LOG_LIMIT) return;
     FILE *f = fopen(LOG_PATH, "a");
     if (!f) return;
-    if (ftell(f) >= LOG_MAX_BYTES || (fseek(f, 0, SEEK_END) == 0 && ftell(f) >= LOG_MAX_BYTES)) {
+    if (fseek(f, 0, SEEK_END) == 0 && ftell(f) >= LOG_MAX_BYTES) {
+        /* rotate: keep the newest data, at most 2 x LOG_MAX_BYTES on disk */
         fclose(f);
-        g_logged = LOG_LIMIT;   /* full: stop trying for this run */
-        return;
+        rename(LOG_PATH, LOG_PATH ".1");
+        f = fopen(LOG_PATH, "a");
+        if (!f) return;
     }
     g_logged++;
     fprintf(f, "%ld ", (long)time(NULL));
