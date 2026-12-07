@@ -62,12 +62,18 @@ size_t ev_build_status(uint8_t *out, size_t out_cap, const ev_status_t *st);
  *   range_total.currentRangeValue   km when currentRangeUnit == 1 (327 km while the car showed ~203 mi)
  *   speed_cons_1..10.value          Wh per 10 m, accepted 0.5..20 (1.72 -> 0.172 Wh/m); speed_cons_unit
  *                                   is NOT a unit (15 one day, 4 the next, same scale)
- *   grade_rise / grade_fall .value  Wh per 10 vertical m (90.26 -> 9.03 Wh/m) */
+ *   grade_rise / grade_fall .value  Wh per 10 vertical m (90.26 -> 9.03 Wh/m)
+ *   aux_tme_interior, aux_tme_components, aux_comfort, aux_residual .value
+ *                                   auxiliary consumers, read as 100 W per unit (2026-12-07: heat off
+ *                                   0 + 0 + 0..0.7 + 5.3 = ~0.6 kW; heat on, interior 31.9 = 3.19 kW);
+ *                                   state 4 / 655.35 = not available yet. Unit not yet confirmed by a
+ *                                   parked max-heat test. */
 typedef struct {
-    int has_soc, has_energy, has_range, has_cons, has_grade;
+    int has_soc, has_energy, has_range, has_cons, has_grade, has_aux;
     double soc_pct, energy_kwh, range_km;
     double cons_wh_per_m[10];
     double rise_wh_per_m, fall_wh_per_m;
+    double aux_w;                          /* sum of the four consumers, W */
 } ev_live_t;
 
 /* Parses an evdata snapshot. Returns 0 unless it ends with end=1. Each has_* is set only when the
@@ -81,6 +87,29 @@ int ev_live_apply(const ev_live_t *lv, ev_status_t *st);
 /* Consumption contract (model 12582921) from the car's speed and grade tables; aux_w is the
  * auxiliary power. Returns length or 0. */
 size_t ev_consumption_json(char *out, size_t cap, const ev_live_t *lv, double aux_w);
+
+/* Smoothing between live updates, so Apple Maps does not recalculate on every small change.
+ * Zero-initialise before first use. */
+#define EV_AUX_DEFAULT_W  500.0   /* sent until the car reports its consumers */
+#define EV_AUX_TAU_S      60.0    /* averaging time constant, s */
+#define EV_AUX_STEP_W     25.0    /* sent value is rounded to this */
+#define EV_MAX_ALPHA      0.05    /* weight of each new usable-capacity estimate */
+#define EV_MAX_STEP_WH    100u    /* sent usable capacity is rounded to this */
+typedef struct {
+    int    aux_valid;     /* aux_avg holds a value */
+    double aux_avg;       /* W, time-weighted average */
+    int    max_valid;
+    double max_avg;       /* Wh, running average of energy / SOC */
+} ev_smooth_t;
+
+/* Auxiliary power to send (W, multiple of EV_AUX_STEP_W): the car's consumers averaged over about
+ * EV_AUX_TAU_S (dt_s = seconds since the last call). Without a valid value it keeps the last
+ * average, or EV_AUX_DEFAULT_W if there has never been one. */
+double ev_smooth_aux(ev_smooth_t *sm, const ev_live_t *lv, double dt_s);
+
+/* Usable capacity to send (Wh, multiple of EV_MAX_STEP_WH, never below current_wh): energy / SOC
+ * jumps by up to 1% each time the whole-percent SOC ticks over, so it is averaged. */
+uint32_t ev_smooth_max(ev_smooth_t *sm, uint32_t raw_max_wh, uint32_t current_wh);
 
 /* Charging contract (model 12582922): 11-point energy axis 0..max_wh with the given charge power
  * curve (W), 21-point energy_w_per_h scaled to max_wh. Returns length or 0. */
