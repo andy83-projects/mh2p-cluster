@@ -12,7 +12,7 @@
  *   identify=1  phase 2a: advertise the e-tron as an EV in Identify (0x1D01)
  *   status=1    phase 2b: answer 0xA100 with 0xA101 VehicleStatusUpdate every interval_s
  *
- * Log: /mnt/ota/modkit/Logs/evroute.log (dio_manager runs as user carplay; that folder is
+ * Log: /mnt/ota/modkit/Logs/evroute-runtime.log (dio_manager runs as user carplay; that folder is
  * world-writable and the ModKit copies it to the card on the next insert, no SSH needed).
  */
 #define _GNU_SOURCE
@@ -27,7 +27,7 @@
 #include <stdint.h>
 
 #define CONF_PATH   "/mnt/app/eso/bin/apps/cluster/evroute.conf"
-#define LOG_PATH    "/mnt/ota/modkit/Logs/evroute.log"
+#define LOG_PATH    "/mnt/ota/modkit/Logs/evroute-runtime.log"  /* not evroute.log: the card is FAT (case-insensitive) and the ModKit writes Logs/EvRoute.log for the mod install */
 #define LOG_LIMIT   600
 #define JSON_MAX    4096
 

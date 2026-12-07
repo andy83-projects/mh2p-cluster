@@ -26,4 +26,4 @@ done
 chmod 755 "$DST/evroute.so"
 echo "evroute config:"
 cat "$DST/evroute.conf"
-echo "active after the next MMI start; result in Logs/evroute.log on the next card insert"
+echo "active after the next MMI start; result in Logs/evroute-runtime.log on the next card insert"
