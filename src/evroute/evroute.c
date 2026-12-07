@@ -28,7 +28,8 @@
 
 #define CONF_PATH   "/mnt/app/eso/bin/apps/cluster/evroute.conf"
 #define LOG_PATH    "/mnt/ota/modkit/Logs/evroute-runtime.log"  /* not evroute.log: the card is FAT (case-insensitive) and the ModKit writes Logs/EvRoute.log for the mod install */
-#define LOG_LIMIT   600
+#define LOG_LIMIT   600        /* lines per dio_manager start */
+#define LOG_MAX_BYTES 300000L  /* whole file: the ModKit never clears its Logs folder (#19) */
 #define JSON_MAX    4096
 
 #define SYM_DEPLOY   "_ZN4iap219CIAP2ControlSession13deployMessageERKNS_30CIAP2ControlSessionMessageViewE"
@@ -60,6 +61,11 @@ static void elog(const char *fmt, ...) {
     if (g_logged >= LOG_LIMIT) return;
     FILE *f = fopen(LOG_PATH, "a");
     if (!f) return;
+    if (ftell(f) >= LOG_MAX_BYTES || (fseek(f, 0, SEEK_END) == 0 && ftell(f) >= LOG_MAX_BYTES)) {
+        fclose(f);
+        g_logged = LOG_LIMIT;   /* full: stop trying for this run */
+        return;
+    }
     g_logged++;
     fprintf(f, "%ld ", (long)time(NULL));
     va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap);
@@ -142,8 +148,15 @@ static void send_status(void *session) {
     g_last_sent = time(NULL);
     static int first = 1;
     if (first) { elog_hex("0xA101 first", frame, n); first = 0; }
-    elog("0xA101 sent: soc_e3=%u current_wh=%u range_km=%u rc=%d",
-         g_st.soc_e3, g_st.current_wh, g_st.range_km, rc);
+    /* one line a minute, not every send (#19) */
+    static unsigned long sends;
+    static time_t last_logged;
+    sends++;
+    if (g_last_sent - last_logged >= 60) {
+        elog("0xA101 sent x%lu: soc_e3=%u current_wh=%u range_km=%u rc=%d",
+             sends, g_st.soc_e3, g_st.current_wh, g_st.range_km, rc);
+        last_logged = g_last_sent;
+    }
 }
 
 int _ZN4iap219CIAP2ControlSession13deployMessageERKNS_30CIAP2ControlSessionMessageViewE(
