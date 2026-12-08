@@ -191,16 +191,68 @@ static void test_live(void) {
     char bad[2048];
     snprintf(bad, sizeof bad, "%s", SAMPLE);
     char *u = strstr(bad, "residual_energy.unit=1"); u[21] = '2';
-    u = strstr(bad, "speed_cons_unit=15"); u[17] = '6';
+    u = strstr(bad, "speed_cons_3.value=1.7210001"); memcpy(u + 19, "99", 2);   /* 99.21: implausible */
     CHECK(ev_live_parse(bad, &lv) == 1 && !lv.has_energy && !lv.has_cons && lv.has_soc);
     CHECK(ev_live_apply(&lv, &st) == 2);   /* range only */
     snprintf(bad, sizeof bad, "%s", SAMPLE);
+    u = strstr(bad, "speed_cons_unit=15"); memcpy(u + 16, "4\n", 2);   /* "mode" 4, as on 2026-12-07 */
+    CHECK(ev_live_parse(bad, &lv) == 1 && lv.has_cons);
+    snprintf(bad, sizeof bad, "%s", SAMPLE);
     *strstr(bad, "end=1") = 'x';
     CHECK(ev_live_parse(bad, &lv) == 0);
+    CHECK(ev_live_parse(SAMPLE, &lv) == 1 && !lv.has_aux);   /* no consumers in the 2026-12-06 sample */
+}
+
+/* consumers as EvDataFeed writes them; values from the e-tron on 2026-12-07 */
+static void aux_text(char *out, size_t cap, const char *interior, int st_interior) {
+    snprintf(out, cap, "aux_comfort.state=1\naux_comfort.value=0.7\naux_residual.state=1\naux_residual.value=5.3\n"
+             "aux_tme_components.state=1\naux_tme_components.value=0.0\n"
+             "aux_tme_interior.state=%d\naux_tme_interior.value=%s\nend=1\n", st_interior, interior);
+}
+
+static void test_aux(void) {
+    char t[512];
+    ev_live_t lv;
+    aux_text(t, sizeof t, "0.0", 1);                       /* heat off */
+    CHECK(ev_live_parse(t, &lv) == 1 && lv.has_aux && lv.aux_w > 599 && lv.aux_w < 601);
+    aux_text(t, sizeof t, "31.9", 1);                      /* heat on */
+    CHECK(ev_live_parse(t, &lv) == 1 && lv.has_aux && lv.aux_w > 3789 && lv.aux_w < 3791);
+    aux_text(t, sizeof t, "655.35", 4);                    /* not available yet (startup) */
+    CHECK(ev_live_parse(t, &lv) == 1 && !lv.has_aux);
+    aux_text(t, sizeof t, "655.35", 1);                    /* implausible even with state 1 */
+    CHECK(ev_live_parse(t, &lv) == 1 && !lv.has_aux);
+
+    ev_smooth_t sm;
+    memset(&sm, 0, sizeof sm);
+    CHECK(ev_smooth_aux(&sm, &lv, 10) == EV_AUX_DEFAULT_W);   /* nothing valid yet */
+    aux_text(t, sizeof t, "0.0", 1); ev_live_parse(t, &lv);
+    CHECK(ev_smooth_aux(&sm, &lv, 0) == 600);                /* first value is taken as is */
+    aux_text(t, sizeof t, "31.9", 1); ev_live_parse(t, &lv);
+    double a = ev_smooth_aux(&sm, &lv, 10);                   /* heater on: 1/6 of the way in 10 s */
+    CHECK(a == 1125);                                         /* 600 + 3190/6 = 1131.7 -> 1125 */
+    for (int i = 0; i < 30; i++) a = ev_smooth_aux(&sm, &lv, 10);
+    CHECK(a == 3775 || a == 3800);                            /* settles near 3790 */
+    CHECK((long)a % 25 == 0);
+    aux_text(t, sizeof t, "655.35", 4); ev_live_parse(t, &lv);
+    CHECK(ev_smooth_aux(&sm, &lv, 10) == a);                  /* a gap keeps the last average */
+    CHECK(ev_smooth_aux(0, &lv, 10) == EV_AUX_DEFAULT_W);
+}
+
+static void test_smooth_max(void) {
+    ev_smooth_t sm;
+    memset(&sm, 0, sizeof sm);
+    /* 2026-12-07: energy / whole-percent SOC gave 77500, 78176, 78059, 77706 Wh */
+    CHECK(ev_smooth_max(&sm, 77500, 66650) == 77500);
+    uint32_t m = ev_smooth_max(&sm, 78176, 66450);
+    CHECK(m == 77500);                                        /* 77533.8 -> 77500, not a 676 Wh jump */
+    m = ev_smooth_max(&sm, 78059, 66350);
+    m = ev_smooth_max(&sm, 77706, 66050);
+    CHECK(m == 77600 && m % EV_MAX_STEP_WH == 0);
+    CHECK(ev_smooth_max(&sm, 60000, 77700) == 77700);          /* never below the energy we have */
 }
 
 int main(void) {
-    test_live();
+    test_live(); test_aux(); test_smooth_max();
     test_rewrite(); test_idempotent(); test_component_id_collision(); test_rejects(); test_status();
     if (fails) { fprintf(stderr, "%d check(s) failed\n", fails); return 1; }
     printf("evroute_core: all tests passed\n");

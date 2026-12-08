@@ -241,13 +241,15 @@ int ev_live_parse(const char *text, ev_live_t *lv) {
         kv_is(text, "range_total.state", 1) && d >= 0 && d < 2000) {
         lv->range_km = d; lv->has_range = 1;
     }
-    if (kv_is(text, "speed_cons_unit", 15)) {
+    /* speed_cons_unit is not a unit: it was 15 on 2026-12-06 and 4 on 2026-12-07 with values on the
+     * same scale (probably the drive/efficiency mode). Accept by plausible range instead. */
+    {
         int ok = 1;
         for (int i = 0; i < 10 && ok; i++) {
             char kval[32], kst[32];
             snprintf(kval, sizeof kval, "speed_cons_%d.value", i + 1);
             snprintf(kst, sizeof kst, "speed_cons_%d.state", i + 1);
-            if (!kv_num(text, kval, &d) || !kv_num(text, kst, &s) || s != 1 || d <= 0 || d > 20) ok = 0;
+            if (!kv_num(text, kval, &d) || !kv_num(text, kst, &s) || s != 1 || d < 0.5 || d > 20) ok = 0;
             else lv->cons_wh_per_m[i] = d / 10.0;
         }
         lv->has_cons = ok;
@@ -256,7 +258,42 @@ int ev_live_parse(const char *text, ev_live_t *lv) {
         kv_num(text, "grade_fall.value", &s) && kv_is(text, "grade_fall.state", 1) && s > 0 && s < 500) {
         lv->rise_wh_per_m = d / 10.0; lv->fall_wh_per_m = s / 10.0; lv->has_grade = 1;
     }
+    /* auxiliary consumers: all four valid (state 1, 0..20 kW each), or none is used */
+    {
+        static const char *const AUX[4] = { "aux_tme_interior", "aux_tme_components", "aux_comfort", "aux_residual" };
+        double sum = 0;
+        int ok = 1;
+        for (int i = 0; i < 4 && ok; i++) {
+            char kval[40], kst[40];
+            snprintf(kval, sizeof kval, "%s.value", AUX[i]);
+            snprintf(kst, sizeof kst, "%s.state", AUX[i]);
+            if (!kv_num(text, kval, &d) || !kv_is(text, kst, 1) || d < 0 || d > 200) ok = 0;
+            else sum += d * 100.0;
+        }
+        if (ok) { lv->aux_w = sum; lv->has_aux = 1; }
+    }
     return 1;
+}
+
+double ev_smooth_aux(ev_smooth_t *sm, const ev_live_t *lv, double dt_s) {
+    if (!sm) return EV_AUX_DEFAULT_W;
+    if (lv && lv->has_aux) {
+        if (!sm->aux_valid) { sm->aux_avg = lv->aux_w; sm->aux_valid = 1; }
+        else {
+            double k = dt_s <= 0 ? 0 : dt_s >= EV_AUX_TAU_S ? 1.0 : dt_s / EV_AUX_TAU_S;
+            sm->aux_avg += (lv->aux_w - sm->aux_avg) * k;
+        }
+    }
+    if (!sm->aux_valid) return EV_AUX_DEFAULT_W;
+    return (double)(long)(sm->aux_avg / EV_AUX_STEP_W + 0.5) * EV_AUX_STEP_W;
+}
+
+uint32_t ev_smooth_max(ev_smooth_t *sm, uint32_t raw_max_wh, uint32_t current_wh) {
+    if (!sm) return raw_max_wh;
+    if (!sm->max_valid) { sm->max_avg = (double)raw_max_wh; sm->max_valid = 1; }
+    else sm->max_avg += ((double)raw_max_wh - sm->max_avg) * EV_MAX_ALPHA;
+    uint32_t out = (uint32_t)(sm->max_avg / (double)EV_MAX_STEP_WH + 0.5) * EV_MAX_STEP_WH;
+    return out < current_wh ? current_wh : out;
 }
 
 int ev_live_apply(const ev_live_t *lv, ev_status_t *st) {

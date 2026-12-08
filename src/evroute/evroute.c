@@ -143,13 +143,21 @@ static void load_conf(void) {
 static const uint32_t CHARGE_W[11] = { 150000, 150000, 150000, 150000, 150000, 150000,
                                        150000, 140000, 100000, 60000, 30000 };
 static char g_live_charging[JSON_MAX], g_live_consumption[JSON_MAX];
+static ev_smooth_t g_smooth;
+static double g_aux_w = EV_AUX_DEFAULT_W;
+static time_t g_last_live;
 
 static int load_live(void) {
     char text[4096];
     ev_live_t lv;
     if (!read_file(EVDATA_PATH, text, sizeof text) || !ev_live_parse(text, &lv)) return -1;
     int applied = ev_live_apply(&lv, &g_st);
-    if (ev_consumption_json(g_live_consumption, sizeof g_live_consumption, &lv, 500.0))
+    /* (applied & 1): max_wh is this update's energy / SOC; average it (#8) */
+    if (applied & 1) g_st.max_wh = ev_smooth_max(&g_smooth, g_st.max_wh, g_st.current_wh);
+    time_t now = time(NULL);
+    g_aux_w = ev_smooth_aux(&g_smooth, &lv, g_last_live ? (double)(now - g_last_live) : 0.0);
+    g_last_live = now;
+    if (ev_consumption_json(g_live_consumption, sizeof g_live_consumption, &lv, g_aux_w))
         { g_st.consumption_json = g_live_consumption; applied |= 4; }
     if ((applied & 1) && ev_charging_json(g_live_charging, sizeof g_live_charging, g_st.max_wh, CHARGE_W))
         { g_st.charging_json = g_live_charging; applied |= 8; }
@@ -175,8 +183,9 @@ static void send_status(void *session) {
     static time_t last_logged;
     sends++;
     if (g_last_sent - last_logged >= 60) {
-        elog("0xA101 sent x%lu: soc_e3=%u current_wh=%u max_wh=%u range_km=%u full_km=%u live=%d rc=%d",
-             sends, g_st.soc_e3, g_st.current_wh, g_st.max_wh, g_st.range_km, g_st.full_range_km, live, rc);
+        elog("0xA101 sent x%lu: soc_e3=%u current_wh=%u max_wh=%u range_km=%u full_km=%u aux_w=%d live=%d rc=%d",
+             sends, g_st.soc_e3, g_st.current_wh, g_st.max_wh, g_st.range_km, g_st.full_range_km,
+             (int)g_aux_w, live, rc);
         if (live & 4) elog("consumption: %s", g_st.consumption_json);
         last_logged = g_last_sent;
     }
