@@ -1,6 +1,6 @@
 # CarPlay and Android Auto map in the Audi virtual cockpit (MH2p)
 
-> **This is andy83-projects' fork of [CrEaK/mh2p-cluster](https://github.com/CrEaK/mh2p-cluster).** Everything below the line is CrEaK's README (beta 5). Our additions are on the branch [`ev-routing`](https://github.com/andy83-projects/mh2p-cluster/tree/ev-routing), and the work is tracked in this fork's [issues](https://github.com/andy83-projects/mh2p-cluster/issues). This is not a release. For the supported mod, use [CrEaK's releases](https://github.com/CrEaK/mh2p-cluster/releases).
+> **This is andy83-projects' fork of [CrEaK/mh2p-cluster](https://github.com/CrEaK/mh2p-cluster).** Everything below the line is CrEaK's README (beta 5). Our additions are merged into `main` (development continues on [`ev-routing`](https://github.com/andy83-projects/mh2p-cluster/tree/ev-routing)), and the work is tracked in this fork's [issues](https://github.com/andy83-projects/mh2p-cluster/issues). This is not a release. For the supported mod, use [CrEaK's releases](https://github.com/CrEaK/mh2p-cluster/releases).
 
 ## What this fork adds
 
@@ -10,21 +10,27 @@
 
 - **`src/evroute/` → `evroute.so`**, preloaded into `dio_manager`. It adds the iAP2 components VehicleInformation (electric, CCS 150 kW / AC 11 kW) and VehicleStatus to CarPlay's identification. It answers the iPhone's `0xA100` with `0xA101` VehicleStatusUpdate every 10 s and builds Apple's charging and consumption contracts. The core is host-tested and built with the QNX toolchain (32-bit math only).
 - **`EvDataFeed` (HMI Java)** reads the car's range model from DSICarEco / DSICarHybrid (SOC, battery energy, range, the speed-related consumption values, grade rise/fall, charge state and consumers) into `/tmp/evdata`, where `evroute.so` picks it up. The vehicle bus is never touched directly.
+- **Live values sent to Apple Maps:** SOC, current and usable energy (smoothed), range and full-charge range; the consumption contract from the car's own 10 speed-related values (Wh per 10 m) and grade rise/fall; **auxiliary power** = the car's four consumers (interior climate, components, comfort, residual network) x 100 W, averaged over a minute and rounded to 25 W.
 - **`modkit/Mods/EvRoute`** is a separate ModKit mod that installs `evroute.so` and its config. Its `uninstall.txt` removes exactly those files.
 - **Logs rotate instead of stopping:** `evroute-runtime.log` (300 KB) and `evdata.log` (400 KB) roll over to `.1`.
 
 **Head-up display fixes for US units:** a `.` decimal mark for imperial distances ("1.2 mi", not "1,2 mi"), and feet in place of yards.
 
-### Status (December 2026, on our e-tron)
+### Status (2026-12-07, on our e-tron)
 
 | Area | Status |
 |---|---|
 | CrEaK beta 5 CarPlay map in the cockpit, directions on the HUD | ✅ Working (Apple Maps, wireless) |
 | e-tron identified as an EV over iAP2 | ✅ iOS accepts it every session. Apple Maps offers EV and charging-network setup |
 | Battery status (`0xA101`) to the iPhone | ✅ Sent every 10 s |
-| Live SOC / energy / range and the car's own consumption model | 🟡 Built and installed, being verified on the road |
-| HUD decimal mark and feet | 🟡 Deployed, being checked on the road |
-| Charging curve and auxiliary-power calibration | ⏳ Needs a logged DC fast charge |
+| Live SOC / energy / range and the car's own consumption model | ✅ Verified on the car (`live=15`) |
+| Auxiliary power from the car's consumers | ✅ Live (for example 1625 W with heat on, about 600-700 W with it off) |
+| HUD decimal mark (`1.2 mi`) and feet | ✅ Verified on drives |
+| DC charging curve | ⏳ Placeholder until a logged DC fast charge (#8) |
+| Battery preconditioning before fast charging | ⏳ To test on a cold day with Audi's route planner (#21) |
+| NACS / Supercharger routing (adapter) | ⏳ Check Apple Maps' charging networks (#20) |
+| Countdown bar to the turn for CarPlay routes | ⏳ Planned upstream by CrEaK (#27) |
+| Video when parked (AirPlay mirroring) | 💤 Backlog (#22) |
 
 ---
 
