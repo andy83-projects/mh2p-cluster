@@ -1,3 +1,5 @@
+> Development record of the EV routing trial on a 2019 Audi e-tron (US, `MH2p_US_AUG35_P2873`). Issue numbers refer to [andy83-projects/mh2p-cluster](https://github.com/andy83-projects/mh2p-cluster/issues); paths under `mh2p_backups/` are on the developer's machine.
+
 # Apple Maps EV routing over CarPlay (iAP2) for the Audi e-tron (MH2p)
 
 Status (2026-12-07): **built and running on our e-tron.** iOS accepts the EV identification and `0xA101` status goes out every 10 s; live SOC/range from `EvDataFeed` is being verified, charging-curve calibration still needs a logged DC fast charge (#8). The sections below are the original plan and research, kept as the record.

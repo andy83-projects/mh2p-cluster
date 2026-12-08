@@ -478,7 +478,7 @@ IDSIControllerStateListener {
             iContext.getServiceManager().registerDSIListener(0, "org.dsi.ifc.carplay.DSICarplayListener", bridge);
             bridge.subscribe(iContext);
             cp.logCluster("DSI: screen bridge registered");
-            // Our fork: the car's range model for Apple Maps EV routing (evroute.so); only with evroute.conf.
+            // EV routing trial: the car's range model for Apple Maps (evroute.so); does nothing without evroute.conf.
             try {
                 de.audi.app.terminalmode.smartphone.androidauto2.nav.EvDataFeed.start(iContext);
             } catch (Throwable t) {

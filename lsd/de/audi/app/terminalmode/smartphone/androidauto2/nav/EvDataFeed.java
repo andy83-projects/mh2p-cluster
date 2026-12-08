@@ -1,5 +1,5 @@
 /*
- * Our fork (andy83-projects/mh2p-cluster), EV routing phase 4 (#7, #13). GPL-3.0-or-later.
+ * EV routing trial (andy83-projects). GPL-3.0-or-later.
  *
  * Reads the car's own range model from the DSI services DSICarEco (RangeData) and DSICarHybrid
  * (charge) and publishes it for evroute.so (the iAP2 hook in dio_manager), which sends it to the
@@ -12,7 +12,7 @@
  *
  * Listener: a java.lang.reflect.Proxy over DSICarEcoListener / DSICarHybridListener, so only the
  * callbacks used here need code and every other one is a no-op. Attribute ids are the constants
- * of the stock interfaces (P2873 lsd.jar). Only runs when evroute.conf is installed. Everything in
+ * of the stock interfaces (P2873 lsd.jar). Only runs when evroute.conf is installed (ev_routing=1). Everything in
  * catch-alls: a failure here can never affect CarPlay or the HMI. Java 1.4 source level: no
  * generics, autoboxing, StringBuilder or class literals.
  */

@@ -1,0 +1,3 @@
+# Our e-tron's card settings (beta 6 reads this file; see settings.example.txt for all keys).
+# Only what differs from the defaults.
+ev_routing=1

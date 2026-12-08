@@ -45,9 +45,9 @@ if [ "$DIO_PRELOAD" = /mnt/app/eso/bin/apps/cluster/altscreen.so ] &&
     DIO_PHONE="/mnt/app/eso/bin/apps/cluster/carplay_phone.so"
 fi
 
-# evroute.so (our fork, Apple Maps EV routing over iAP2, docs/ev-routing/PLAN.md): loaded
-# LAST, so dio_cluster.so's Identify rewrite runs first and evroute adds the EV components to
-# its result. Only with its config (written by the installer for ev_routing=1).
+# evroute.so (trial, Apple Maps EV routing over iAP2, docs/ev-routing/PLAN.md): loaded
+# LAST, so the other hooks' Identify rewrites run first and evroute adds the EV components to
+# their result. Only with its config, which Mods/EvRoute installs for ev_routing=1 in settings.txt.
 DIO_EV=""
 if [ "$DIO_PRELOAD" = /mnt/app/eso/bin/apps/cluster/altscreen.so ] &&
    [ -f /mnt/app/eso/bin/apps/cluster/evroute.so ] &&
